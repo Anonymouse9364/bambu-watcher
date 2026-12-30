@@ -17,7 +17,7 @@ def send_discord(title, items):
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
 def get_github_files():
-    url = "https://github.com"
+    url = "https://github.com" + "/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
     r = requests.get(url, headers=HEADERS, timeout=20)
     if r.status_code != 200:
         return []
@@ -28,9 +28,9 @@ def get_github_files():
 
 def get_sitemap_urls():
     urls = set()
-    for base in ["https://bambulab.com", "https://bambulab.com"]:
+    for domain in ["https://bambulab.com", "https://bambulab.com"]:
         try:
-            r = requests.get(base, headers=HEADERS, timeout=15)
+            r = requests.get(domain + "/sitemap.xml", headers=HEADERS, timeout=15)
             found = re.findall(r"<loc>(https?://[^<]+)</loc>", r.text)
             urls.update(found)
         except Exception:
@@ -39,7 +39,7 @@ def get_sitemap_urls():
 
 def get_fcc_filings():
     try:
-        url = "https://fccid.io"
+        url = "https://fccid.io" + "/2A64J"
         r = requests.get(url, headers=HEADERS, timeout=15)
         ids = set(re.findall(r"2A64J-[A-Z0-9-]+", r.text))
         return sorted(ids)
