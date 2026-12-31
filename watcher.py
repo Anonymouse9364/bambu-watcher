@@ -77,7 +77,6 @@ def get_fcc_filings():
     url = f"https://fcc{R}/company/Shenzhen-Tuozhu-Technology-Co-Ltd"
     try:
         r = requests.get(url, headers=HEADERS, timeout=20)
-        print("FCC status:", r.status_code)
         rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, re.S)
         for row in rows:
             id_m = re.search(r"(2A64J8[A-Z0-9-]+)", row)
@@ -97,7 +96,7 @@ def get_fcc_filings():
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
-        first_run = not bool(old_state.get("github"))
+    first_run = not bool(old_state.get("github"))
 
     fcc_records = get_fcc_filings()
     current = {
@@ -116,9 +115,6 @@ def main():
         requests.post(WEBHOOK, json={
             "content": f"✅ **Bambu Watcher Initialized!** Tracking {len(current['github'])} GitHub files, {len(current['sitemap'])} store/site URLs, and {len(current['fcc'])} FCC filings."
         })
-        if current["fcc"]:
-            latest_id = sorted(fcc_records.values(), key=lambda x: x["date"])[-1]["id"]
-            send_fcc_embed(fcc_records[latest_id])
 
     merged = {
         k: sorted(set(old_state.get(k, []) + current[k])) if current[k] else old_state.get(k, [])
@@ -129,4 +125,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
