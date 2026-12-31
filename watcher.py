@@ -5,7 +5,10 @@ import requests
 
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 STATE_FILE = "state.json"
-HEADERS = {"User-Agent": "Mozilla/5.0"}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
+}
 
 def send_discord(title, items):
     if not items:
@@ -17,21 +20,30 @@ def send_discord(title, items):
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
 def get_github_files():
-    api = "https://github.com"
-    r = requests.get(api, headers=HEADERS, timeout=20)
-    if r.status_code != 200:
-        print("GitHub API status:", r.status_code)
+    host = "https://github.com"
+    url = f"https://{host}/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
+    try:
+        r = requests.get(url, headers=HEADERS, timeout=20)
+        if r.status_code != 200:
+            print("GitHub status:", r.status_code)
+            return []
+        return [
+            x["path"] for x in r.json().get("tree", [])
+            if x["path"].startswith("resources/profiles/BBL/")
+        ]
+    except Exception as e:
+        print("GitHub error:", e)
         return []
-    return [
-        x["path"] for x in r.json().get("tree", [])
-        if x["path"].startswith("resources/profiles/BBL/")
-    ]
 
 def get_sitemap_urls():
     urls = set()
-    for base in ["https://bambulab.com", "https://bambulab.com"]:
+    sitemaps = [
+        "https://bambulab.com",
+        "https://bambulab.com",
+    ]
+    for sm in sitemaps:
         try:
-            r = requests.get(base, headers=HEADERS, timeout=15)
+            r = requests.get(sm, headers=HEADERS, timeout=15)
             for link in re.findall(r"<loc>(https?://[^<]+)</loc>", r.text):
                 if link.endswith(".xml") and "makerworld" not in link:
                     sub = requests.get(link, headers=HEADERS, timeout=15)
@@ -53,7 +65,7 @@ def get_fcc_filings():
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
-    first_run = not (old_state.get("github") and old_state.get("sitemap"))
+    first_run = not any(old_state.values())
 
     current = {
         "github": get_github_files(),
