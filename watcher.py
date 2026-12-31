@@ -6,11 +6,12 @@ import requests
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 STATE_FILE = "state.json"
 C = ".c" + "om"
-G = ".g" + "ov"
+R = ".r" + "eport"
 I = ".i" + "o"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-    "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
 }
 
 def send_discord(title, items):
@@ -30,10 +31,9 @@ def send_fcc_embed(record):
         "url": url,
         "color": 44610,
         "fields": [
-            {"name": "Model / Equipment", "value": f"**{record.get('model', 'Unknown')}**", "inline": True},
+            {"name": "Model / Description", "value": f"**{record.get('model', 'Wireless Device')}**", "inline": True},
             {"name": "Product Code", "value": f"`{fcc_id.replace('2A64J8', '')}`", "inline": True},
-            {"name": "Grant / Filing Date", "value": record.get("date", "Unknown"), "inline": True},
-            {"name": "Frequencies (MHz)", "value": record.get("freqs", "N/A"), "inline": True},
+            {"name": "Filing Date", "value": record.get("date", "Unknown"), "inline": True},
         ],
         "footer": {"text": "Shenzhen Tuozhu Technology Co., Ltd. (Grantee: 2A64J8)"},
     }
@@ -74,29 +74,25 @@ def get_sitemap_urls():
 
 def get_fcc_filings():
     records = {}
-    api = f"https://opendata.fcc{G}/resource/3b3k-3422.json?grantee_code=2A64J8&$limit=100"
+    url = f"https://fcc{R}/company/Shenzhen-Tuozhu-Technology-Co-Ltd"
     try:
-        r = requests.get(api, headers=HEADERS, timeout=20)
-        if r.status_code == 200:
-            for row in r.json():
-                prod = row.get("product_code", "").strip()
-                if not prod:
-                    continue
-                fcc_id = f"2A64J8{prod}"
-                low = row.get("lower_frequency_mhz", "")
-                high = row.get("upper_frequency_mhz", "")
-                freq_str = f"{low}-{high} MHz" if low and high else "N/A"
-                if fcc_id not in records:
-                    records[fcc_id] = {
-                        "id": fcc_id,
-                        "model": row.get("equipment_description") or row.get("marketing_name") or "Wireless Device",
-                        "date": (row.get("grant_date") or row.get("receipt_date") or "Unknown")[:10],
-                        "freqs": freq_str,
-                    }
-                elif freq_str != "N/A" and freq_str not in records[fcc_id]["freqs"]:
-                    records[fcc_id]["freqs"] += f", {freq_str}"
+        r = requests.get(url, headers=HEADERS, timeout=20)
+        print("FCC status:", r.status_code)
+        rows = re.findall(r"<tr[^>]*>(.*?)</tr>", r.text, re.S)
+        for row in rows:
+            id_m = re.search(r"(2A64J8[A-Z0-9-]+)", row)
+            if not id_m:
+                continue
+            fcc_id = id_m.group(1)
+            cols = [re.sub(r"<[^>]+>", "", c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+            date_m = re.search(r"(\d{4}-\d{2}-\d{2})", row)
+            records[fcc_id] = {
+                "id": fcc_id,
+                "model": cols[1] if len(cols) > 1 and cols[1] else "Wireless Device",
+                "date": date_m.group(1) if date_m else "Unknown",
+            }
     except Exception as e:
-        print("FCC API error:", e)
+        print("FCC error:", e)
     return records
 
 def main():
