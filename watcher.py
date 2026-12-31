@@ -5,7 +5,10 @@ import requests
 
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 STATE_FILE = "state.json"
-HEADERS = {"User-Agent": "Mozilla/5.0"}
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
+}
 
 def send_discord(title, items):
     if not items:
@@ -17,9 +20,11 @@ def send_discord(title, items):
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
 def get_github_files():
-    url = "https://github.com" + "/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
-    r = requests.get(url, headers=HEADERS, timeout=20)
+    base = "https://github.com"
+    path = "/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
+    r = requests.get(base + path, headers=HEADERS, timeout=20)
     if r.status_code != 200:
+        print("GitHub status:", r.status_code)
         return []
     return [
         item["path"] for item in r.json().get("tree", [])
@@ -28,27 +33,36 @@ def get_github_files():
 
 def get_sitemap_urls():
     urls = set()
-    for domain in ["https://bambulab.com", "https://bambulab.com"]:
+    sitemaps = [
+        "https://bambulab.com" + "/sitemap.xml",
+        "https://bambulab.com" + "/sitemap.xml",
+    ]
+    for sm in sitemaps:
         try:
-            r = requests.get(domain + "/sitemap.xml", headers=HEADERS, timeout=15)
+            r = requests.get(sm, headers=HEADERS, timeout=15)
             found = re.findall(r"<loc>(https?://[^<]+)</loc>", r.text)
-            urls.update(found)
-        except Exception:
-            pass
+            for link in found:
+                if link.endswith(".xml"):
+                    sub = requests.get(link, headers=HEADERS, timeout=15)
+                    urls.update(re.findall(r"<loc>(https?://[^<]+)</loc>", sub.text))
+                else:
+                    urls.add(link)
+        except Exception as e:
+            print("Sitemap error:", sm, e)
     return sorted(urls)
 
 def get_fcc_filings():
+    ids = set()
     try:
-        url = "https://fccid.io" + "/2A64J"
-        r = requests.get(url, headers=HEADERS, timeout=15)
-        ids = set(re.findall(r"2A64J-[A-Z0-9-]+", r.text))
-        return sorted(ids)
-    except Exception:
-        return []
+        r = requests.get("https://fcc.report" + "/company/Shenzhen-Tuozhu-Technology-Co-Ltd", headers=HEADERS, timeout=15)
+        ids.update(re.findall(r"2A64J-[A-Z0-9-]+", r.text))
+    except Exception as e:
+        print("FCC error:", e)
+    return sorted(ids)
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
-    first_run = not bool(old_state)
+    first_run = not any(old_state.values())
 
     current = {
         "github": get_github_files(),
