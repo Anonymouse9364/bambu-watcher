@@ -58,15 +58,18 @@ def get_sitemap_urls():
     sitemaps = [
         f"https://bambulab{C}/sitemap.xml",
         f"https://store.bambulab{C}/sitemap.xml",
+        f"https://wiki.bambulab{C}/sitemap.xml",
     ]
     for sm in sitemaps:
         try:
             r = requests.get(sm, headers=HEADERS, timeout=15)
             for link in re.findall(r"<loc>(https?://[^<]+)</loc>", r.text):
-                if link.endswith(".xml") and "makerworld" not in link:
+                if link.endswith(".xml") and not any(x in link for x in ["makerworld", "forum"]):
                     sub = requests.get(link, headers=HEADERS, timeout=15)
-                    urls.update(re.findall(r"<loc>(https?://[^<]+)</loc>", sub.text))
-                elif not link.endswith(".xml"):
+                    for u in re.findall(r"<loc>(https?://[^<]+)</loc>", sub.text):
+                        if "forum.bambulab" not in u:
+                            urls.add(u)
+                elif not link.endswith(".xml") and "forum.bambulab" not in link:
                     urls.add(link)
         except Exception as e:
             print("Sitemap error:", e)
