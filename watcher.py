@@ -6,6 +6,7 @@ import requests
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 STATE_FILE = "state.json"
 C = ".c" + "om"
+G = ".g" + "ov"
 I = ".i" + "o"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -21,40 +22,18 @@ def send_discord(title, items):
         body = "\n".join(f"- `{x}`" for x in chunk)
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
-def send_fcc_embed(fcc_id):
+def send_fcc_embed(record):
+    fcc_id = record["id"]
     url = f"https://fccid{I}/{fcc_id}"
-    product_name = "Unknown Model"
-    filing_date = "Unknown"
-    freqs = "Unknown"
-    docs = "Unknown"
-    try:
-        html = requests.get(url, headers=HEADERS, timeout=15).text
-        title_m = re.search(r"<h1[^>]*>.*?</h1>\s*<p[^>]*>([^<]+)</p>", html, re.S)
-        if title_m:
-            product_name = title_m.group(1).strip()
-        date_m = re.search(r"Latest Filing.*?(\d{4}-\d{2}-\d{2})", html, re.S)
-        if date_m:
-            filing_date = date_m.group(1)
-        freq_m = re.search(r"Frequencies.*?<td[^>]*>(.*?)</td>", html, re.S)
-        if freq_m:
-            freqs = re.sub(r"<[^>]+>", " ", freq_m.group(1)).strip()
-            freqs = re.sub(r"\s+", " ", freqs)
-        doc_m = re.search(r"Matched Documents.*?<td[^>]*>\s*(\d+)", html, re.S)
-        if doc_m:
-            docs = doc_m.group(1)
-    except Exception as e:
-        print("FCC detail error:", e)
-
     embed = {
         "title": f"📡 New Bambu Lab FCC Filing: {fcc_id}",
         "url": url,
         "color": 44610,
         "fields": [
-            {"name": "Model / Product Name", "value": f"**{product_name}**", "inline": True},
+            {"name": "Model / Equipment", "value": f"**{record.get('model', 'Unknown')}**", "inline": True},
             {"name": "Product Code", "value": f"`{fcc_id.replace('2A64J8', '')}`", "inline": True},
-            {"name": "Latest Filing", "value": filing_date, "inline": True},
-            {"name": "Frequencies", "value": freqs[:100] or "N/A", "inline": True},
-            {"name": "Matched Documents", "value": docs, "inline": True},
+            {"name": "Grant / Filing Date", "value": record.get("date", "Unknown"), "inline": True},
+            {"name": "Frequencies (MHz)", "value": record.get("freqs", "N/A"), "inline": True},
         ],
         "footer": {"text": "Shenzhen Tuozhu Technology Co., Ltd. (Grantee: 2A64J8)"},
     }
@@ -94,22 +73,41 @@ def get_sitemap_urls():
     return sorted(urls)
 
 def get_fcc_filings():
-    ids = set()
+    records = {}
+    api = f"https://opendata.fcc{G}/resource/3b3k-3422.json?grantee_code=2A64J8&$limit=100"
     try:
-        r = requests.get(f"https://fccid{I}/2A64J8", headers=HEADERS, timeout=15)
-        ids.update(re.findall(r"2A64J8[A-Z0-9-]+", r.text))
+        r = requests.get(api, headers=HEADERS, timeout=20)
+        if r.status_code == 200:
+            for row in r.json():
+                prod = row.get("product_code", "").strip()
+                if not prod:
+                    continue
+                fcc_id = f"2A64J8{prod}"
+                low = row.get("lower_frequency_mhz", "")
+                high = row.get("upper_frequency_mhz", "")
+                freq_str = f"{low}-{high} MHz" if low and high else "N/A"
+                if fcc_id not in records:
+                    records[fcc_id] = {
+                        "id": fcc_id,
+                        "model": row.get("equipment_description") or row.get("marketing_name") or "Wireless Device",
+                        "date": (row.get("grant_date") or row.get("receipt_date") or "Unknown")[:10],
+                        "freqs": freq_str,
+                    }
+                elif freq_str != "N/A" and freq_str not in records[fcc_id]["freqs"]:
+                    records[fcc_id]["freqs"] += f", {freq_str}"
     except Exception as e:
-        print("FCC error:", e)
-    return sorted(ids)
+        print("FCC API error:", e)
+    return records
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
     first_run = not (old_state.get("github") and old_state.get("fcc"))
 
+    fcc_records = get_fcc_filings()
     current = {
         "github": get_github_files(),
         "sitemap": get_sitemap_urls(),
-        "fcc": get_fcc_filings(),
+        "fcc": sorted(fcc_records.keys()),
     }
 
     if not first_run:
@@ -117,13 +115,14 @@ def main():
         send_discord("New Bambu Lab Website / Store Pages", [x for x in current["sitemap"] if x not in old_state.get("sitemap", [])])
         for fcc_id in current["fcc"]:
             if fcc_id not in old_state.get("fcc", []):
-                send_fcc_embed(fcc_id)
+                send_fcc_embed(fcc_records[fcc_id])
     else:
         requests.post(WEBHOOK, json={
             "content": f"✅ **Bambu Watcher Initialized!** Tracking {len(current['github'])} GitHub files, {len(current['sitemap'])} store/site URLs, and {len(current['fcc'])} FCC filings."
         })
         if current["fcc"]:
-            send_fcc_embed(current["fcc"][-1])
+            latest_id = sorted(fcc_records.values(), key=lambda x: x["date"])[-1]["id"]
+            send_fcc_embed(fcc_records[latest_id])
 
     merged = {
         k: sorted(set(old_state.get(k, []) + current[k])) if current[k] else old_state.get(k, [])
@@ -134,3 +133,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
