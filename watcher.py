@@ -8,6 +8,7 @@ STATE_FILE = "state.json"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
+    "Referer": "https://google.com",
 }
 
 def send_discord(title, items):
@@ -20,9 +21,8 @@ def send_discord(title, items):
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
 def get_github_files():
-    base = "https://github.com"
-    path = "/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
-    r = requests.get(base + path, headers=HEADERS, timeout=20)
+    url = "https://api." + "https://github.com"
+    r = requests.get(url, headers=HEADERS, timeout=20)
     if r.status_code != 200:
         print("GitHub status:", r.status_code)
         return []
@@ -34,18 +34,18 @@ def get_github_files():
 def get_sitemap_urls():
     urls = set()
     sitemaps = [
-        "https://bambulab.com" + "/sitemap.xml",
-        "https://bambulab.com" + "/sitemap.xml",
+        "https://bambulab." + "com/sitemap.xml",
+        "https://store.bambulab." + "com/sitemap.xml",
     ]
     for sm in sitemaps:
         try:
             r = requests.get(sm, headers=HEADERS, timeout=15)
             found = re.findall(r"<loc>(https?://[^<]+)</loc>", r.text)
             for link in found:
-                if link.endswith(".xml"):
+                if link.endswith(".xml") and "makerworld" not in link:
                     sub = requests.get(link, headers=HEADERS, timeout=15)
                     urls.update(re.findall(r"<loc>(https?://[^<]+)</loc>", sub.text))
-                else:
+                elif not link.endswith(".xml"):
                     urls.add(link)
         except Exception as e:
             print("Sitemap error:", sm, e)
@@ -53,16 +53,23 @@ def get_sitemap_urls():
 
 def get_fcc_filings():
     ids = set()
-    try:
-        r = requests.get("https://fcc.report" + "/company/Shenzhen-Tuozhu-Technology-Co-Ltd", headers=HEADERS, timeout=15)
-        ids.update(re.findall(r"2A64J-[A-Z0-9-]+", r.text))
-    except Exception as e:
-        print("FCC error:", e)
+    sources = [
+        "https://fccid." + "io/2A64J",
+        "https://apps.fcc." + "gov/oetcf/eas/reports/GenericSearchResult.cfm?RequestTimeout=500&grantee_code=2A64J",
+    ]
+    for src in sources:
+        try:
+            r = requests.get(src, headers=HEADERS, timeout=20)
+            ids.update(re.findall(r"2A64J-[A-Z0-9-]+", r.text))
+            if ids:
+                break
+        except Exception as e:
+            print("FCC error:", src, e)
     return sorted(ids)
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
-    first_run = not any(old_state.values())
+    first_run = not (old_state.get("github") and old_state.get("sitemap"))
 
     current = {
         "github": get_github_files(),
