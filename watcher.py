@@ -97,7 +97,7 @@ def get_fcc_filings():
 
 def main():
     old_state = json.load(open(STATE_FILE)) if os.path.exists(STATE_FILE) else {}
-    first_run = not (old_state.get("github") and old_state.get("fcc"))
+        first_run = not bool(old_state.get("github"))
 
     fcc_records = get_fcc_filings()
     current = {
