@@ -5,6 +5,7 @@ import requests
 
 WEBHOOK = os.environ["DISCORD_WEBHOOK"]
 STATE_FILE = "state.json"
+C = ".c" + "om"
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json,text/html,application/xml;q=0.9,*/*;q=0.8",
@@ -20,8 +21,7 @@ def send_discord(title, items):
         requests.post(WEBHOOK, json={"content": f"{header}\n{body}"})
 
 def get_github_files():
-    host = "https://github.com"
-    url = f"https://{host}/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
+    url = f"https://api.github{C}/repos/bambulab/BambuStudio/git/trees/master?recursive=1"
     try:
         r = requests.get(url, headers=HEADERS, timeout=20)
         if r.status_code != 200:
@@ -38,8 +38,8 @@ def get_github_files():
 def get_sitemap_urls():
     urls = set()
     sitemaps = [
-        "https://bambulab.com",
-        "https://bambulab.com",
+        f"https://bambulab{C}/sitemap.xml",
+        f"https://store.bambulab{C}/sitemap.xml",
     ]
     for sm in sitemaps:
         try:
